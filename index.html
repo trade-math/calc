@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор позиции</title>
+<meta name="description" content="Размер позиции по риску, плечо, ликвидация и соотношение риск/прибыль для фьючерсов">
+<style>
+  :root {
+    --bg: #0e1420; --card: #172131; --line: #26344a; --text: #e8eef7; --muted: #8fa2bd;
+    --accent: #4fb0ff; --good: #3ccf8e; --bad: #ff6b6b; --warn: #ffc857;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 16px 40px; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  input { width: 100%; margin-top: 4px; padding: 11px 12px; font-size: 17px; color: var(--text);
+    background: #0f1928; border: 1px solid var(--line); border-radius: 10px; outline: none; }
+  input:focus { border-color: var(--accent); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+  .seg button { padding: 11px; font-size: 16px; font-weight: 600; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: #0f1928; color: var(--muted); }
+  .seg button.on.long { background: rgba(60,207,142,.15); color: var(--good); border-color: var(--good); }
+  .seg button.on.short { background: rgba(255,107,107,.15); color: var(--bad); border-color: var(--bad); }
+  .big { text-align: center; padding: 6px 0 12px; }
+  .big .v { font-size: 30px; font-weight: 700; }
+  .big .k { color: var(--muted); font-size: 13px; }
+  .res { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .res div { background: #0f1928; border-radius: 10px; padding: 9px 10px; }
+  .res .k { color: var(--muted); font-size: 12px; }
+  .res .v { font-size: 17px; font-weight: 600; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  .msg { margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; display: none; }
+  .msg.show { display: block; }
+  .msg.err { background: rgba(255,107,107,.12); color: var(--bad); }
+  .msg.wrn { background: rgba(255,200,87,.12); color: var(--warn); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Калькулятор позиции</h1>
+  <p class="sub">Сколько открывать, чтобы при стопе потерять ровно столько, сколько готов. Фьючерсы USDT (Bybit и др.).</p>
+
+  <div class="card">
+    <div class="seg" id="side">
+      <button type="button" data-side="long" class="on long">Лонг</button>
+      <button type="button" data-side="short">Шорт</button>
+    </div>
+    <div class="row">
+      <label>Депозит, $<input id="dep" type="number" inputmode="decimal" value="1000" min="0" step="any"></label>
+      <label>Риск на сделку, %<input id="risk" type="number" inputmode="decimal" value="1" min="0" step="any"></label>
+    </div>
+    <div class="row">
+      <label>Цена входа<input id="entry" type="number" inputmode="decimal" value="100" min="0" step="any"></label>
+      <label>Стоп-лосс<input id="stop" type="number" inputmode="decimal" value="95" min="0" step="any"></label>
+    </div>
+    <div class="row">
+      <label>Тейк-профит<input id="take" type="number" inputmode="decimal" value="115" min="0" step="any"></label>
+      <label>Плечо, x<input id="lev" type="number" inputmode="decimal" value="5" min="1" step="any"></label>
+    </div>
+    <label>Комиссия за вход/выход, % (Bybit taker 0.055)<input id="fee" type="number" inputmode="decimal" value="0.055" min="0" step="any"></label>
+  </div>
+
+  <div class="card">
+    <h2>Результат</h2>
+    <div class="big"><div class="v" id="o_size">—</div><div class="k">объём позиции</div></div>
+    <div class="res">
+      <div><div class="k">Риск при стопе</div><div class="v bad" id="o_risk">—</div></div>
+      <div><div class="k">Прибыль на тейке</div><div class="v good" id="o_profit">—</div></div>
+      <div><div class="k">Количество монет</div><div class="v" id="o_qty">—</div></div>
+      <div><div class="k">Риск / прибыль</div><div class="v" id="o_rr">—</div></div>
+      <div><div class="k">Маржа при плече</div><div class="v" id="o_margin">—</div></div>
+      <div><div class="k">Мин. плечо на весь депозит</div><div class="v" id="o_minlev">—</div></div>
+      <div><div class="k">До стопа</div><div class="v" id="o_sd">—</div></div>
+      <div><div class="k">Ликвидация (изол., ≈)</div><div class="v" id="o_liq">—</div></div>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Выгодно ли на дистанции</h2>
+    <label>Процент прибыльных сделок, %<input id="wr" type="number" inputmode="decimal" value="40" min="0" max="100" step="any"></label>
+    <div class="res">
+      <div><div class="k">Безубыточный винрейт</div><div class="v" id="o_be">—</div></div>
+      <div><div class="k">В среднем за сделку</div><div class="v" id="o_ev">—</div></div>
+      <div><div class="k">За 10 сделок</div><div class="v" id="o_ev10">—</div></div>
+      <div><div class="k">Итог</div><div class="v" id="o_verdict">—</div></div>
+    </div>
+  </div>
+
+  <p class="note">Расчёт ориентировочный: цена ликвидации зависит от биржи, режима маржи и уровня поддерживающей маржи
+    (здесь 0.5%). Проскальзывание и фандинг не учтены. Не является финансовой рекомендацией.
+    Торговля с плечом может привести к потере всего депозита.</p>
+</main>
+
+<script>
+const MMR = 0.005; // поддерживающая маржа для расчёта ликвидации (≈ Bybit, малые позиции)
+let side = "long";
+const $ = id => document.getElementById(id);
+const num = id => parseFloat(($(id).value || "").replace(",", "."));
+const usd = x => (x < 0 ? "−$" : "$") + Math.abs(x).toLocaleString("ru-RU", {maximumFractionDigits: 2});
+const pct = x => (x * 100).toLocaleString("ru-RU", {maximumFractionDigits: 2}) + "%";
+const price = x => x.toLocaleString("ru-RU", {maximumSignificantDigits: 6});
+
+function calc(p) {
+  // p: side, dep, risk(%), entry, stop, take, lev, fee(%)
+  const errors = [];
+  const sign = p.side === "long" ? 1 : -1;
+  if (!(p.dep > 0) || !(p.risk > 0) || !(p.entry > 0) || !(p.stop > 0)) errors.push("Заполни депозит, риск, вход и стоп.");
+  if (p.entry > 0 && p.stop > 0 && sign * (p.entry - p.stop) <= 0)
+    errors.push(p.side === "long" ? "Для лонга стоп должен быть ниже цены входа." : "Для шорта стоп должен быть выше цены входа.");
+  if (errors.length) return {errors};
+
+  const fee = (p.fee || 0) / 100;
+  const riskUsd = p.dep * p.risk / 100;
+  const stopDist = Math.abs(p.entry - p.stop) / p.entry;
+  // убыток при стопе = объём × (расстояние до стопа + комиссия входа и выхода) = риск
+  const size = riskUsd / (stopDist + 2 * fee);
+  const r = {size, riskUsd, stopDist, qty: size / p.entry, minLev: size / p.dep, warnings: []};
+
+  const lev = p.lev >= 1 ? p.lev : 1;
+  r.margin = size / lev;
+  r.liq = p.side === "long" ? p.entry * (1 - 1 / lev + MMR) : p.entry * (1 + 1 / lev - MMR);
+  if (r.margin > p.dep) r.warnings.push(`При плече ${lev}x не хватает депозита: нужна маржа ${usd(r.margin)}. Подними плечо минимум до ${Math.ceil(r.minLev)}x.`);
+  if (sign * (r.liq - p.stop) >= 0) r.warnings.push("Ликвидация наступит раньше стопа! Уменьши плечо или стоп ближе ко входу.");
+
+  if (p.take > 0) {
+    if (sign * (p.take - p.entry) <= 0) r.warnings.push("Тейк должен быть по другую сторону от входа, чем стоп.");
+    else {
+      r.profit = size * (Math.abs(p.take - p.entry) / p.entry - 2 * fee);
+      r.rr = r.profit / riskUsd;
+    }
+  }
+  if (p.risk > 3) r.warnings.push("Риск больше 3% на сделку: серия из нескольких стопов сильно ударит по депозиту.");
+  return r;
+}
+
+function expectancy(rr, winrate) {
+  const w = winrate / 100;
+  return {breakeven: 1 / (1 + rr), evR: w * rr - (1 - w)};
+}
+
+function render() {
+  const p = {side, dep: num("dep"), risk: num("risk"), entry: num("entry"), stop: num("stop"),
+             take: num("take"), lev: num("lev"), fee: num("fee")};
+  const r = calc(p);
+  const msg = $("msg");
+  const ids = ["o_size","o_risk","o_profit","o_qty","o_rr","o_margin","o_minlev","o_sd","o_liq","o_be","o_ev","o_ev10","o_verdict"];
+  if (r.errors) {
+    ids.forEach(id => $(id).textContent = "—");
+    msg.className = "msg err show"; msg.textContent = r.errors.join(" ");
+    return;
+  }
+  $("o_size").textContent = usd(r.size);
+  $("o_risk").textContent = "−" + usd(r.riskUsd);
+  $("o_qty").textContent = r.qty.toLocaleString("ru-RU", {maximumSignificantDigits: 6});
+  $("o_margin").textContent = usd(r.margin);
+  $("o_minlev").textContent = (r.minLev <= 1 ? "без плеча" : r.minLev.toFixed(1) + "x");
+  $("o_sd").textContent = pct(r.stopDist);
+  $("o_liq").textContent = price(r.liq);
+  $("o_profit").textContent = r.profit != null ? "+" + usd(r.profit) : "—";
+  $("o_rr").textContent = r.rr != null ? "1 : " + r.rr.toFixed(2) : "—";
+
+  if (r.rr != null && r.rr > 0) {
+    const e = expectancy(r.rr, num("wr"));
+    $("o_be").textContent = pct(e.breakeven);
+    const evUsd = e.evR * r.riskUsd;
+    $("o_ev").textContent = (evUsd >= 0 ? "+" : "") + usd(evUsd);
+    $("o_ev10").textContent = (evUsd >= 0 ? "+" : "") + usd(evUsd * 10);
+    $("o_ev").className = $("o_ev10").className = "v " + (evUsd >= 0 ? "good" : "bad");
+    $("o_verdict").textContent = evUsd >= 0 ? "в плюсе" : "в минусе";
+    $("o_verdict").className = "v " + (evUsd >= 0 ? "good" : "bad");
+  } else {
+    ["o_be","o_ev","o_ev10","o_verdict"].forEach(id => $(id).textContent = "—");
+  }
+  if (r.warnings.length) { msg.className = "msg wrn show"; msg.textContent = "⚠️ " + r.warnings.join(" "); }
+  else { msg.className = "msg"; msg.textContent = ""; }
+}
+
+document.querySelectorAll("#side button").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.side === side) return;
+  side = b.dataset.side;
+  document.querySelectorAll("#side button").forEach(x => x.className = x === b ? "on " + side : "");
+  // подсказка: при смене стороны зеркалим стоп и тейк относительно входа
+  const e = num("entry"), s = num("stop"), t = num("take");
+  if (e > 0 && s > 0) $("stop").value = +(2 * e - s).toFixed(8);
+  if (e > 0 && t > 0) $("take").value = +(2 * e - t).toFixed(8);
+  render();
+}));
+document.querySelectorAll("input").forEach(i => i.addEventListener("input", render));
+render();
+if (typeof module !== "undefined") module.exports = {calc, expectancy};
+</script>
+</body>
+</html>
